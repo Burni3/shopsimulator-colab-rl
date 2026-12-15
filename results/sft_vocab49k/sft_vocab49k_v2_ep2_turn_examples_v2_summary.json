@@ -1,0 +1,45 @@
+{
+  "bad_turn_reasons": {
+    "click_not_in_available_buttons": 37,
+    "early_buy_now": 63,
+    "malformed_dsl": 41,
+    "not_single_toolcall": 10,
+    "search_when_disabled": 19
+  },
+  "bad_turns_filtered": 170,
+  "base_clean_turns": 2293,
+  "candidates": 420,
+  "dropped_for_gbs_divisibility": 1,
+  "final_turn_examples": 3234,
+  "global_batch_size": 3,
+  "kept_turn_types": {
+    "click_backtrack": 225,
+    "click_buy_now": 292,
+    "click_inspect": 182,
+    "click_option": 503,
+    "click_product": 400,
+    "search_first": 295,
+    "search_retry": 101,
+    "shop_reset": 295
+  },
+  "max_tokens": 16384,
+  "schema_version": 2,
+  "steps_per_epoch": 1078,
+  "target_token_count_mean": 36.06060606060606,
+  "token_count_max": 10114,
+  "token_count_mean": 2135.996289424861,
+  "token_count_p95": 3986.0,
+  "tokenizer": "/content/pi-slime-work/models/qwen35_2b_base_vocab49k_hf",
+  "traj_stats": {
+    "imperfect_reward_filtered": 125,
+    "pure_perfect_kept": 295
+  },
+  "upsample_option_and_backtrack": true,
+  "upsampled_turn_types": {
+    "click_backtrack": 225,
+    "click_buy_now": 113,
+    "click_option": 503,
+    "search_retry": 101
+  },
+  "upsampled_turns": 942
+}

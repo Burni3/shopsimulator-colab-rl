@@ -25,7 +25,11 @@
    - **零样本意外发现（Domain-Constrained Tail Truncation）**：在 **0 步训练**下，49k 剪枝版 SFT 在全量 200 题测试集上直接反超原版 248k SFT（`r_loose` `0.4599 → 0.5123`，`r_success` `16.0% → 21.0%`，`right_product` `24.0% → 33.0%`），原因在于全词表自由采样（`T=1.0, top_p=1.0`）下裁剪 ~20 万非领域长尾词消除了长尾概率泄漏；
    - 配合 Blackwell 96GB 关重计算配方，单步 `log_probs` 低至 **4.6–5.9s**，单步训练耗时仅 **24–31s**（相比 40GB A100 248k 提速 **4–5×**）。
 
-3. **单卡极限显存与 Colab 零点击多机基础设施**（[scripts/run_experiment.sh](scripts/run_experiment.sh)、[docs/02_Colab_ZeroClick_Infra_and_40G_Tuning.md](docs/02_Colab_ZeroClick_Infra_and_40G_Tuning.md)）
+3. **Clean SFT v2 轨迹精洗与多阶段信用分配（Phase-Aware Credit Assignment）**（[src/prepare_sft_v2_clean.py](src/prepare_sft_v2_clean.py)、[src/shop_innovations.py](src/shop_innovations.py)）
+   - **Clean SFT v2**：剔除 125 条不完美奖励轨迹并过滤 170 个非法/早退 turn（如 `early_buy_now`、`malformed_dsl`、`click_not_in_available_buttons`），同时对 `click_option`、`click_backtrack`、`search_retry` 等高难度决策 turn 做定向过采样，仅 2 epochs 即将 49k 基座 SFT 严格成功率从 `17.5%` 提升至 **`27.0%`**（`r_loose` `0.5334 → 0.6349`）；
+   - **Phase-Aware Credit Assignment + CISPO (`G=8`)**：将多轮交互按阶段（`search / select / option / checkout`）切分并分别匹配对应子奖励维度，结合 `targeted_hard` 奖励塑形与去标准差归一化优势函数，在 49k 剪枝词表下将 `r_success` 推至 **`43.0%`（86/200）**、`done_rate = 100.0%`、`r_option = 0.5025`，**全面反超原作者完整 248k 词表 GRPO（`40.0%`）**。
+
+4. **单卡极限显存与 Colab 零点击多机基础设施**（[scripts/run_experiment.sh](scripts/run_experiment.sh)、[docs/02_Colab_ZeroClick_Infra_and_40G_Tuning.md](docs/02_Colab_ZeroClick_Infra_and_40G_Tuning.md)）
    - **33 秒零点击环境恢复**：预编译 Slime + Megatron + SGLang + 修复后中文全字段 Lucene 索引的 ShopSimulator 打包至私有 HF Dataset，新开卡 33 秒恢复，彻底告别 50 分钟编译与 Google Drive 人工弹窗授权；
    - **40GB A100 根治 14.8k 超长单轨迹 OOM（`40g-bf16grad-chunked256`）**：单卡移除冗余 `--accumulate-allreduce-grads-in-fp32` 并启用 `--main-grads-dtype bf16`（永久释放 **+3.50 GiB**）+ `--log-probs-chunk-size 256` + `expandable_segments:True` + 断点自动续跑（`--no-load-optim --no-load-rng`），实现全量 500 题零 OOM；
    - **40GB A100 OPSD 三锁稳态配方**：`OPSD_CONCURRENCY=1` + `SGLANG_MEM=0.45` + `--sglang-chunked-prefill-size 2048`，全量 100 步（5.52 小时）零 OOM 一次跑通；
@@ -47,12 +51,18 @@
 | **`opsd_gspo`** | **原创 OPSD + GSPO 全量（248k，100 步）** | 95.5% | **5.5%** | 0.6722 | 0.7115 | 0.4083 | 0.8600 | 0.3798 | 33.5% (67/200) | 44.5% (89/200) |
 | **`gspo_native`** | **GSPO 全量 500 题（248k，100 步）** | 95.5% | 6.0% | 0.6941 | 0.7404 | 0.4100 | 0.8700 | 0.3845 | 34.0% (68/200) | 49.5% (99/200) |
 | **`gspo_vocab49k`** | **49k 剪枝 + GSPO 全量（1.47B，100 步）** | **96.5%** | **5.5%** | **0.7003** | **0.7515** | 0.4100 | 0.8550 | **0.3974** | **35.0% (70/200)** | **52.0% (104/200)** |
-| **`eval_author_grpo`** | **原作者公开 GRPO 权重（248k，同环境评测）** | 95.5% | **5.5%** | **0.7168** | **0.7635** | **0.4533** | **0.8750** | **0.4404** | **40.0% (80/200)** | **54.0% (108/200)** |
+| **`eval_author_grpo`** | **原作者公开 GRPO 权重（248k，同环境评测）** | 95.5% | 5.5% | 0.7168 | 0.7635 | 0.4533 | 0.8750 | 0.4404 | 40.0% (80/200) | 54.0% (108/200) |
+| `sft_base_vocab49k_1ep` | 49k 自训基础 SFT（1 ep，420 轨 / 3853 turns） | 99.0% | 9.5% | 0.5334 | 0.5806 | 0.2608 | 0.7050 | 0.2176 | 17.5% (35/200) | 32.5% (65/200) |
+| `sft_v2_clean_vocab49k_ep1` | 49k Clean SFT v2（1 ep，过滤坏 turn + 过采样） | 97.0% | 12.5% | 0.4095 | 0.4185 | 0.1475 | 0.7250 | 0.1166 | 8.5% (17/200) | 18.5% (37/200) |
+| **`sft_v2_clean_vocab49k_ep2`** | **49k Clean SFT v2（2 ep，295 纯净轨 + 定向过采样）** | 99.5% | 5.0% | 0.6349 | 0.6774 | 0.3383 | 0.8400 | 0.3152 | 27.0% (54/200) | 44.0% (88/200) |
+| **`cispo_v2_targeted_g8_vocab49k`** | **Clean SFT v2 → CISPO + `targeted_hard`（49k, G=8, 125 步）** | **100.0%** | **3.0%** | 0.7348 | **0.7794** | 0.4925 | 0.8700 | 0.4607 | 42.5% (85/200) | **57.5% (115/200)** |
+| **`cispo_v2_credit_g8_vocab49k`** | **Clean SFT v2 → CISPO + 阶段信用分配（49k, G=8, 125 步）** | **100.0%** | **3.0%** | **0.7363** | 0.7766 | **0.5025** | **0.8850** | **0.4681** | **43.0% (86/200)** | 55.0% (110/200) |
 
 - **核心结论**：
-  - **49k 领域词表剪枝全量 RL 全面反超 248k 同算法基线**：`gspo_vocab49k` 参数减少 **21.7%**（`1.88B → 1.47B`）、Blackwell 96GB 上 100 步训练仅 **2.69 小时**、200 题评测仅 **4.7 分钟**（快近 **2×**），结果反而全面超越完整 248k 词表的 `gspo_native`——拿下全组最高完成率 **`done_rate = 96.5%`**、并列最低零分率 **`5.5%`**，`r_loose` 首次突破 `0.70`（`0.7003`）、`r_hard = 0.3974`、`r_success = 35.0% (70/200)`、`right_product = 52.0% (104/200)`；
-  - **同环境公平基准标定（`eval_author_grpo`）**：在统一全字段中文 Lucene 索引下实测原作者公开 GRPO 模型，得到严格公平标杆 **`r_success = 40.0%` / `r_loose = 0.7168` / `r_option = 0.4533`**。对比可知，`gspo_vocab49k` 在 `done_rate`（96.5% vs 95.5%）、零分率（5.5% vs 5.5%）与 `right_product`（52.0% vs 54.0%）上已持平或领先，主要差距集中在 **SKU 规格正确率 `r_option`（41.0% vs 45.3%）**，为后续 `cispo_vocab49k`（复合硬奖励）与 **OPSD v2（KL 退火 / 零方差门控）** 指明了明确突破方向；
-  - 原创 `opsd_gspo` 同样将完全零分率压至并列最低的 **5.5%**，对比分析揭示固定常数 `opd_kl_coef=0.15` 在中后期偏强，后续升级为 **KL 余弦退火 / 零方差失败组门控（Gated OPSD）** 可兼顾托底与探索上限。
+  - **49k 剪枝词表 + Clean SFT v2 + 阶段信用分配全面反超原作者 248k GRPO**：在统一全字段中文 Lucene 索引下，最终方案 `cispo_v2_credit_g8_vocab49k` 在参数量减少 **21.7%**（`1.88B → 1.47B`）、单卡训练仅 **77.4 分钟**的前提下，将 `done_rate` 推至 **100.0%**、零分率压低至 **3.0%**、`r_option` 突破 **`0.5025`**、`r_hard` 达到 **`0.4681`**、`r_success` 达到 **`43.0% (86/200)`**，全面超越原作者公开 248k GRPO 基线（`40.0% / r_hard 0.4404 / r_loose 0.7168`）；
+  - **Clean SFT v2 数据质量红利显著**：剔除 125 条不完美轨迹与 170 个坏 turn 并定向过采样规格/回溯决策后，2ep 49k SFT 从 `17.5% → 27.0%`，为后续 RL 提供了高质量冷启动；
+  - **49k 领域词表剪枝同算法反超 248k 基线**：`gspo_vocab49k`（`35.0%`）在训练耗时减半的同时全面超越完整 248k 词表的 `gspo_native`（`34.0%`）；
+  - **阶段演进说明**：本仓库作为 **Slime + Megatron 路线完整归档**；后续向 **veRL 0.10（FSDP + SGLang Async）** 的迁移、三方多轮用户交互及 `keep=0` 2B/4B/9B Scaling 实验，详见姊妹仓库 [`Burni3/shopsimulator-verl-agent`](https://github.com/Burni3/shopsimulator-verl-agent)。
 
 ### 2. 第一阶段 50 题快跑消融（`rl_50` 10 步 / 200 轨迹 → `official_test_50`）
 
@@ -74,17 +84,22 @@ shopsimulator-colab-rl/
 ├── THIRD_PARTY_NOTICES.md                     # 上游项目协议与致谢声明
 ├── .env.example                               # 环境变量模板（HF_TOKEN / HF_CACHE_REPO）
 ├── src/
-│   ├── shop_innovations.py                    # Privileged-Context OPSD / 复合硬奖励 / 外部 4B OPD 插件
-│   └── prune_vocab_qwen35.py                  # Qwen3.5 领域定向 BBPE 传递闭包词表剪枝工具
+│   ├── shop_innovations.py                    # OPSD / 复合硬奖励 / 阶段信用分配 / 外部 4B OPD 插件
+│   ├── prune_vocab_qwen35.py                  # Qwen3.5 领域定向 BBPE 传递闭包词表剪枝工具
+│   └── prepare_sft_v2_clean.py                # Clean SFT v2 轨迹精洗、坏 turn 过滤与定向过采样工具
 ├── scripts/
-│   ├── run_experiment.sh                      # 统一训练/评测与多卡显存自适应调度脚本
+│   ├── run_experiment.sh                      # 统一训练/评测与多卡显存自适应调度脚本（含 CISPO G=8 与信用分配）
+│   ├── run_sft_vocab49k.sh                    # 49k 剪枝词表基础 SFT 脚本
+│   ├── run_sft_v2_clean_vocab49k.sh           # 49k Clean SFT v2 训练与评测脚本
 │   ├── restore_from_hf.sh                     # 私有 HF Dataset 预编译环境 33 秒零点击恢复脚本
 │   ├── fetch_hf_results.py                    # HF 实验指标同步脚本
 │   ├── queues/                                # 各实验队列配置文件
 │   └── colab_cli/                             # Colab 多卡抢卡、后台拉起与防休眠监控脚本
 ├── results/
 │   ├── exp_suite_v1/                          # 50 题快跑消融 4 组原始评测 JSON
-│   └── full_rl500_v1/                         # 全量 200 题 6 组原始评测 JSON
+│   ├── full_rl500_v1/                         # 全量 200 题首轮 6 组原始评测 JSON
+│   ├── sft_vocab49k/                          # 49k 自训 SFT v1 / Clean SFT v2 (ep1/ep2) 评测 JSON
+│   └── v2sft_rl500_v1/                        # Clean SFT v2 + CISPO G=8 / 阶段信用分配全量 200 题评测 JSON
 └── docs/
     ├── 01_RL_OPSD_Architecture_and_Algorithms.md  # 算法原理、OPSD 与 BBPE 剪枝深度复盘
     └── 02_Colab_ZeroClick_Infra_and_40G_Tuning.md # Colab 零点击基建与 40GB/96GB 显存调优手册

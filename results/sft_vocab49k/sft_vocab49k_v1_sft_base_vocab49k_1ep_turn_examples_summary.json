@@ -1,0 +1,16 @@
+{
+  "accepted_trajectories": 420,
+  "candidates": 420,
+  "max_tokens": 16384,
+  "rejected_examples": 0,
+  "rejection_reasons": {},
+  "schema_version": 1,
+  "target_token_count_mean": 35.80846093952764,
+  "thinking_blocks": 0,
+  "token_count_max": 10114,
+  "token_count_mean": 2090.887620036335,
+  "token_count_p95": 3976.0,
+  "tokenizer": "/content/pi-slime-work/models/qwen35_2b_base_vocab49k_hf",
+  "trace_mismatches": 0,
+  "turn_examples": 3853
+}

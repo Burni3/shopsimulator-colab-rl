@@ -1,0 +1,46 @@
+{
+  "experiment": "sft_base_vocab49k_1ep",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "vram_mib": 40960,
+  "vram_profile": "sft-40g-bf16grad-vocab49k",
+  "train_sec": 1307.49,
+  "eval_sec": 623.05,
+  "prep_summary": {
+    "accepted_trajectories": 420,
+    "candidates": 420,
+    "max_tokens": 16384,
+    "rejected_examples": 0,
+    "rejection_reasons": {},
+    "schema_version": 1,
+    "target_token_count_mean": 35.80846093952764,
+    "thinking_blocks": 0,
+    "token_count_max": 10114,
+    "token_count_mean": 2090.887620036335,
+    "token_count_p95": 3976.0,
+    "tokenizer": "/content/pi-slime-work/models/qwen35_2b_base_vocab49k_hf",
+    "trace_mismatches": 0,
+    "turn_examples": 3853
+  },
+  "metrics": {
+    "done_rate": 0.99,
+    "pass_at_k": {
+      "all_zero_reward_task_fraction": 0.095,
+      "pass_done": 0.99,
+      "pass_positive_reward": 0.905,
+      "pass_right_product": 0.325,
+      "pass_success": 0.175,
+      "reward_variance_task_fraction": 0.0,
+      "samples_per_task": 1,
+      "tasks": 200
+    },
+    "r_att": 0.580635,
+    "r_hard": 0.217619,
+    "r_loose": 0.533408,
+    "r_option": 0.260833,
+    "r_price": 0.705,
+    "r_success": 0.175,
+    "r_type": 0.99,
+    "right_product_rate": 0.325,
+    "samples": 200
+  }
+}

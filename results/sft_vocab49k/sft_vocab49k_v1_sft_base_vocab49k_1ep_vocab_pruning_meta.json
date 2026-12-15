@@ -1,0 +1,9 @@
+{
+  "old_vocab_size": 248320,
+  "new_vocab_size": 49152,
+  "active_tokens": 49152,
+  "pad_rows": 0,
+  "sliced_tensors": [
+    "model.language_model.embed_tokens.weight: (248320, 2048) -> (49152, 2048)"
+  ]
+}

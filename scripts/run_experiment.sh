@@ -207,45 +207,53 @@ echo "ShopSimulator ready (20/20 slots free)!"
 
 # 3. Ensure SFT starting checkpoints (HF + Megatron torch_dist) exist
 BASE_SFT_HF="/content/pi-slime-work/models/sft_hf"
-if [ ! -f "${BASE_SFT_HF}/config.json" ]; then
-  echo "=== [Init] Downloading mrzhao13/qwen3.5-2b-shopsimulator-sft-512-1ep ==="
-  mkdir -p "${BASE_SFT_HF}"
-  "${SLIME_PYTHON}" - "${BASE_SFT_HF}" <<'PY'
+SFT_HF="${SFT_HF_OVERRIDE:-${BASE_SFT_HF}}"
+SFT_DIST="${SFT_DIST_OVERRIDE:-/content/pi-slime-work/models/sft_torch_dist}"
+VOCAB_SIZE_OVERRIDE="${VOCAB_SIZE_OVERRIDE:-}"
+
+if [ -n "${SFT_HF_OVERRIDE:-}" ]; then
+  echo "=== [Init] Using custom SFT_HF_OVERRIDE=${SFT_HF} (dist=${SFT_DIST}) ==="
+  if [[ "${EXP_NAME}" == *vocab49k* ]] && [ -z "${VOCAB_SIZE_OVERRIDE}" ]; then
+    VOCAB_SIZE_OVERRIDE="49152"
+  fi
+else
+  if [ ! -f "${BASE_SFT_HF}/config.json" ]; then
+    echo "=== [Init] Downloading mrzhao13/qwen3.5-2b-shopsimulator-sft-512-1ep ==="
+    mkdir -p "${BASE_SFT_HF}"
+    "${SLIME_PYTHON}" - "${BASE_SFT_HF}" <<'PY'
 import sys
 from huggingface_hub import snapshot_download
 snapshot_download(repo_id="mrzhao13/qwen3.5-2b-shopsimulator-sft-512-1ep", local_dir=sys.argv[1])
 PY
-fi
-SFT_HF="${SFT_HF_OVERRIDE:-${BASE_SFT_HF}}"
-SFT_DIST="${SFT_DIST_OVERRIDE:-/content/pi-slime-work/models/sft_torch_dist}"
-VOCAB_SIZE_OVERRIDE="${VOCAB_SIZE_OVERRIDE:-}"
-if [[ "${EXP_NAME}" == *vocab49k* ]]; then
-  SFT_HF="/content/pi-slime-work/models/sft_hf_vocab49k"
-  SFT_DIST="/content/pi-slime-work/models/sft_torch_dist_vocab49k"
-  VOCAB_SIZE_OVERRIDE="49152"
-  if [ ! -f "${SFT_HF}/config.json" ]; then
-    echo "=== [Init] Auto-pruning BBPE vocab (248,320 -> 49,152) via /content/prune_vocab_qwen35.py ==="
-    "${SLIME_PYTHON}" /content/prune_vocab_qwen35.py \
-      --src-hf "${BASE_SFT_HF}" \
-      --dst-hf "${SFT_HF}" \
-      --rl-jsonl "${SLIME_DIR}/examples/ShopSimulator/data/tasks_v2/rl_500.jsonl" \
-      --eval-jsonl "${SLIME_DIR}/examples/ShopSimulator/data/tasks_v2/official_test_200.jsonl" \
-      --shop-dir "${SHOP_SIM_DIR}" \
-      --slime-dir "${SLIME_DIR}" \
-      --target-vocab-sizes "49152" \
-      --prune-vocab-size 49152
   fi
-elif [ "${EXP_NAME}" == "eval_author_grpo" ]; then
-  SFT_HF="/content/pi-slime-work/models/author_grpo_hf"
-  SFT_DIST="/content/pi-slime-work/models/author_grpo_torch_dist"
-  if [ ! -f "${SFT_HF}/config.json" ]; then
-    echo "=== [Init] Downloading author GRPO model mrzhao13/qwen3.5-2b-shopsimulator-grpo-rl500-1ep ==="
-    mkdir -p "${SFT_HF}"
-    "${SLIME_PYTHON}" - "${SFT_HF}" <<'PY'
+  if [[ "${EXP_NAME}" == *vocab49k* ]]; then
+    SFT_HF="/content/pi-slime-work/models/sft_hf_vocab49k"
+    SFT_DIST="/content/pi-slime-work/models/sft_torch_dist_vocab49k"
+    VOCAB_SIZE_OVERRIDE="49152"
+    if [ ! -f "${SFT_HF}/config.json" ]; then
+      echo "=== [Init] Auto-pruning BBPE vocab (248,320 -> 49,152) via /content/prune_vocab_qwen35.py ==="
+      "${SLIME_PYTHON}" /content/prune_vocab_qwen35.py \
+        --src-hf "${BASE_SFT_HF}" \
+        --dst-hf "${SFT_HF}" \
+        --rl-jsonl "${SLIME_DIR}/examples/ShopSimulator/data/tasks_v2/rl_500.jsonl" \
+        --eval-jsonl "${SLIME_DIR}/examples/ShopSimulator/data/tasks_v2/official_test_200.jsonl" \
+        --shop-dir "${SHOP_SIM_DIR}" \
+        --slime-dir "${SLIME_DIR}" \
+        --target-vocab-sizes "49152" \
+        --prune-vocab-size 49152
+    fi
+  elif [ "${EXP_NAME}" == "eval_author_grpo" ]; then
+    SFT_HF="/content/pi-slime-work/models/author_grpo_hf"
+    SFT_DIST="/content/pi-slime-work/models/author_grpo_torch_dist"
+    if [ ! -f "${SFT_HF}/config.json" ]; then
+      echo "=== [Init] Downloading author GRPO model mrzhao13/qwen3.5-2b-shopsimulator-grpo-rl500-1ep ==="
+      mkdir -p "${SFT_HF}"
+      "${SLIME_PYTHON}" - "${SFT_HF}" <<'PY'
 import sys
 from huggingface_hub import snapshot_download
 snapshot_download(repo_id="mrzhao13/qwen3.5-2b-shopsimulator-grpo-rl500-1ep", local_dir=sys.argv[1])
 PY
+    fi
   fi
 fi
 if [ ! -f "${SFT_DIST}/latest_checkpointed_iteration.txt" ]; then
@@ -422,6 +430,24 @@ case "${EXP_NAME}" in
     export SHOP_REWARD_MODE="composite"
     EXTRA_ALGO_ARGS+=(--calculate-per-token-loss)
     ;;
+  cispo_v2_targeted_g8_vocab49k)
+    ADV_EST="cispo"
+    REWARD_PATH="shop_innovations.shaped_reward_post_process"
+    export SHOP_REWARD_MODE="targeted_hard"
+    EXTRA_ALGO_ARGS+=(--calculate-per-token-loss)
+    ;;
+  cispo_v2_credit_g8_vocab49k)
+    ADV_EST="cispo"
+    REWARD_PATH="shop_innovations.credit_assignment_reward_post_process"
+    export SHOP_REWARD_MODE="targeted_hard"
+    export SHOP_CREDIT_USE_STD="${SHOP_CREDIT_USE_STD:-0}"
+    export SHOP_CREDIT_PHASE_BLEND="${SHOP_CREDIT_PHASE_BLEND:-0.70}"
+    EXTRA_ALGO_ARGS+=(
+      --calculate-per-token-loss
+      --disable-grpo-std-normalization
+      --custom-advantage-function-path shop_innovations.credit_assignment_advantage_fn
+    )
+    ;;
   opsd_gspo)
     ADV_EST="gspo"
     GEN_PATH="shop_innovations.generate_opsd"
@@ -494,26 +520,31 @@ PY
     ;;
 esac
 
+N_SAMPLES_PER_PROMPT="${N_SAMPLES_PER_PROMPT:-4}"
+ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-5}"
+GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-$((ROLLOUT_BATCH_SIZE * N_SAMPLES_PER_PROMPT))}"
+KL_COEF="${KL_COEF:-0.001}"
+
 RL_CFG_JSON="${EXP_CFG_DIR}/${EXP_NAME}_rl.json"
 cat > "${RL_CFG_JSON}" <<EOF
 {
   "datasets": { "rl": { "path": "${TRAIN_DATA}" } },
   "training": {
     "num_epoch": 1,
-    "n_samples_per_prompt": 4,
+    "n_samples_per_prompt": ${N_SAMPLES_PER_PROMPT},
     "num_steps_per_rollout": 1,
     "micro_batch_size": 1,
     "learning_rate": 1e-06,
     "lr_decay_style": "constant",
-    "kl_loss_coefficient": 0.001,
+    "kl_loss_coefficient": ${KL_COEF},
     "kl_loss_type": "low_var_kl",
     "entropy_coefficient": 0.0,
     "eps_clip": 0.2,
     "eps_clip_high": 0.28,
     "gradient_clip": 1.0,
     "seed": 1234,
-    "rollout_batch_size": 5,
-    "global_batch_size": 20
+    "rollout_batch_size": ${ROLLOUT_BATCH_SIZE},
+    "global_batch_size": ${GLOBAL_BATCH_SIZE}
   },
   "rollout": {
     "max_context_len": 16384,
@@ -583,10 +614,10 @@ if extras:
     assert anchor in text
     injected = anchor + "\n" + "\n".join(f"  {tok}" for tok in extras)
     text = text.replace(anchor, injected, 1)
-# Ensure SHOP_REWARD_MODE propagates into Ray runtime env
+# Ensure SHOP_REWARD_MODE & credit assignment envs propagate into Ray runtime env
 text = text.replace(
     '"SHOP_REQUIRE_NONZERO_VARIANCE_PER_ROLLOUT",',
-    '"SHOP_REQUIRE_NONZERO_VARIANCE_PER_ROLLOUT","SHOP_REWARD_MODE","OPD_TEACHER_URL",',
+    '"SHOP_REQUIRE_NONZERO_VARIANCE_PER_ROLLOUT","SHOP_REWARD_MODE","OPD_TEACHER_URL","SHOP_CREDIT_USE_STD","SHOP_CREDIT_PHASE_BLEND",',
     1,
 )
 with open(dst, "w", encoding="utf-8", newline="\n") as f:
@@ -618,7 +649,7 @@ PY
   LOG_SYNC_PID=$!
 fi
 
-echo "=== [${EXP_NAME}] Starting Training (${TRAIN_TASKS} tasks = $((TRAIN_TASKS/5)) steps, adv=${ADV_EST}, reward=${SHOP_REWARD_MODE}, suite=${RUN_SUITE}) ==="
+echo "=== [${EXP_NAME}] Starting Training (${TRAIN_TASKS} tasks = $((TRAIN_TASKS/ROLLOUT_BATCH_SIZE)) steps, G=${N_SAMPLES_PER_PROMPT}, gbs=${GLOBAL_BATCH_SIZE}, adv=${ADV_EST}, reward=${SHOP_REWARD_MODE}, suite=${RUN_SUITE}) ==="
 T_TRAIN_0="$(now_ts)"
 cd "${SLIME_DIR}"
 PYTHONPATH="${PLUGIN_DIR}:${MEGATRON_DIR}:${SLIME_DIR}" \
@@ -676,6 +707,9 @@ with open(f"/content/{exp}_summary.json", "w", encoding="utf-8") as f:
 print("SUMMARY:", json.dumps(summary, ensure_ascii=False, indent=2))
 PY
 upload_dir_to_hf "${DEST_DIR}" "runs/${RUN_SUITE}/${EXP_NAME}"
+if [ "${UPLOAD_FINAL_HF:-0}" = "1" ] && [ -d "${HF_EXPORT}" ]; then
+  upload_dir_to_hf "${HF_EXPORT}" "models/${RUN_SUITE}_${EXP_NAME}_hf" || true
+fi
 # Free heavy Megatron optimizer shards after eval & HF sync so sequential full-500 runs never fill Colab disk
 rm -rf "${RUN_ROOT}/checkpoints" "${RUN_ROOT}/hf" || true
 echo "=== [${EXP_NAME}] ALL COMPLETE & SYNCED TO HF ==="
